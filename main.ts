@@ -134,13 +134,17 @@ function sellClips(
   const scaleUp = 10n ** BigInt(sym.qty_scale + sym.price_scale);
   const scaleDown = 10n ** BigInt(quoteScale);
   // How many clips: one per $100 of value, capped at the protocol's 16.
+  // Every clip but the last is sized to be worth exactly $100 at the latest
+  // close (rounded up), because a partial sell under $100 is rejected; the
+  // last clip takes whatever is left and empties the position, so any size
+  // is fine for it. (Sizing every clip at totalValue / n is wrong: that is
+  // under $100 whenever the value is not a multiple of $100, and the whole
+  // exit is then rejected every bar.)
   let n = ceilDiv(totalValue, SLICE_QUOTE);
   if (n < 1n) n = 1n;
   if (n > 16n) n = 16n;
-  const clipValue = ceilDiv(totalValue, n);
-  // Quantity worth clipValue at the latest close, rounded up so the clip
-  // is never below its target value.
-  const clipQty = ceilDiv(clipValue * scaleUp, close * scaleDown);
+  // Quantity worth exactly $100 at the latest close, rounded up.
+  const clipQty = ceilDiv(SLICE_QUOTE * scaleUp, close * scaleDown);
   const orders: OrderInput[] = [];
   let remaining = totalQty;
   for (let k = 0n; k < n && remaining > 0n; k += 1n) {
